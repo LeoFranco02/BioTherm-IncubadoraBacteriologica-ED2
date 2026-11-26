@@ -1,0 +1,51 @@
+# BioTherm — Incubadora Bacteriológica con PIC16F887
+
+## Archivos generados por el entorno de desarrollo (no subir)
+*.hex
+*.cof
+*.obj
+*.sym
+*.map
+*.lst
+*.debug
+*.mcp
+*.mcp~
+*.bak
+*.~*
+MPLABX*/
+.X/
+build/
+dist/
+*.hex~
+
+## Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.env
+.venv/
+venv/
+.env.local
+.python-version
+
+## Sistemas operativos
+Thumbs.db
+.DS_Store
+desktop.ini
+$RECYCLE.BIN/
+
+## Editor / IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+## Datos generados en ejecución (el CSV se crea al correr el dashboard)
+registro_incubadora.csv
+*.log
+
+## Copias de seguridad
+*.pdf~
+*.asm~
