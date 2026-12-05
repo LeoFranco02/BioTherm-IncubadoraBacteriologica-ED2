@@ -8,7 +8,7 @@ Sistema Electrónico Programable (SEP) de control térmico autónomo para incuba
 
 **BioTherm** es una incubadora bacteriana de bajo costo diseñada para laboratorios de microbiología de bajo recurso (centros de salud rurales, instituciones educativas). Monitorea en tiempo real la **temperatura interna** (sensor LM35) y el **estado de apertura de la tapa** (fotorresistencia LDR), y activa de forma autónoma un elemento calefactor de 5W mediante control On-Off (Bang-Bang) cuando la temperatura desciende por debajo del umbral preestablecido (30 °C).
 
-El operador puede navegar entre pantallas de visualización (°C, °F, Lux) mediante un teclado matricial 1×3, y los datos se muestran en un módulo de 4 displays de 7 segmentos multiplexados. Además, el sistema transmite telemetría en tiempo real a una PC mediante UART (CP2102), donde un dashboard en Python grafica temperatura e iluminancia.
+El operador puede navegar entre pantallas de visualización (°C, °F, Lux) mediante un teclado matricial 1×3, y los datos se muestran en un módulo de 4 displays de 7 segmentos multiplexados. Además, el sistema transmite telemetría en tiempo real a una PC mediante UART (CP2102), donde un dashboard en Python grafica la temperatura en tiempo real.
 
 ---
 
@@ -42,29 +42,29 @@ El sistema se organiza en 6 subsistemas (SSE):
 5. **SSE.5 — Etapa de Potencia**: Transistor TIP31 + resistencia calefactora 5W.
 6. **SSE.6 — Etapa de Comunicación**: CP2102 USB-UART TTL hacia la PC.
 
-> 📄 El diagrama de bloques completo está en `images/diagrama_bloques_sep.png`.
+![Diagrama de bloques del SEP](images/diagrama_bloques_sep.png)
 
 ---
 
-## ⚙️ Firmware (Assembler — MPASM)
+## ⚙️ Firmware (Assembler — MPLAB X)
 
-El firmware está escrito en **lenguaje ensamblador** para el PIC16F887, utilizando el ensamblador MPASM de Microchip.
+El firmware está escrito en **lenguaje ensamblador** para el PIC16F887, desarrollado y compilado en **MPLAB X IDE** de Microchip.
 
 **Archivo principal:** `firmware/G6_TPI_EDII.asm`
 
 ### Funcionamiento punto por punto
 
 1. **Inicialización (`INICIO`)** — Configura puertos (TRIS), pull-ups internas del Puerto B, ADC (justificación a derecha), Timer 0 e interrupciones globales.
-2. **Bucle principal (`LOOP_PRINCIPAL`)** — Lee el canal analógico activo (AN0 temperatura o AN1 LDR), espera estabilización del capacitor de Sample & Hold (`DELAY_ACQ`), ejecuta la conversión ADC y almacena el resultado de 10 bits.
+2. **Bucle principal (`LOOP_PRINCIPAL`)** — En cada ciclo se muestrean ambos canales analógicos en registros separados: `ADC_H`/`ADC_L` para la temperatura (LM35 en AN0) y `LDR_H`/`LDR_L` para el estado de la tapa (LDR en AN1), evitando colisiones de memoria entre lecturas.
 3. **Máquina de estados (FSM)** — Según `ESTADO_FSM` (0=°C, 1=°F, 2=Lux), se ramifica a `CALC_CELSIUS`, `CALC_FAHRENHEIT` o `CALC_LUX`.
 4. **Cálculo de temperatura** — Acondicionamiento digital por desplazamientos de bits (`RLF`, `RRF`) que multiplica el valor crudo por 4,5 (calibración empírica contra caída de tensión en el bus lógico). Conversión a BCD para display.
 5. **Cálculo Fahrenheit** — Álgebra de punto fijo: `°F = (°C × 1,8) + 320` (entero escalado).
-6. **Cálculo Lux** — Caracterización por tramos (lookup table empírica) sobre `ADRESH`, ya que calcular logaritmos en un MCU de 8 bits en assembler puro es inviable. Devuelve códigos BCD fijos (00.0 P a 99.9 P).
+6. **Cálculo Lux** — Caracterización por tramos (lookup table empírica) sobre `ADRESH`, ya que calcular logaritmos en un MCU de 8 bits en assembler puro es inviable. Devuelve códigos BCD fijos (0L a 99L, con L en 0x38 en cátodo común, sin punto decimal).
 7. **Evaluación de alarmas (`EVAL_ALARMAS`)** — Si T < 30 °C: activa calefacción, LED rojo fijo, LED amarillo. Si T normal: LED verde.
 8. **Detección de puerta (`EVAL_PUERTA`)** — Lee LDR; si hay luz (tapa abierta), incrementa `CONT_LDR` y parpadea LED rojo. Tras 7 s, activa buzzer.
 9. **Polling de botones (`POLL_BOTONES`)** — Escaneo no bloqueante a 50 Hz (cada 20 ms) de RB0, RB1, RB2 con antirrebote por software. Cambia el estado de la FSM.
 10. **Multiplexado de displays (`ISR_TMR0`)** — Interrupción por desbordamiento de Timer 0 que barre los 4 dígitos secuencialmente (efecto de persistencia retiniana).
-11. **Comunicación UART (`SSE.6`)** — Envía telemetría (temperatura, iluminancia) por EUSART al CP2102 para el dashboard de Python.
+11. **Comunicación UART (`SSE.6`)** — Envía telemetría de **temperatura** por EUSART al CP2102 para el dashboard de Python.
 
 ### Conversión de temperatura (detalle técnico)
 
@@ -82,7 +82,7 @@ Luego convierte el resultado binario de 16 bits a BCD (centenas, decenas, unidad
 
 **Archivo:** `dashboard/monitor_incubadora.py`
 
-Lee por puerto serial (COM3 a 9600 baudios) los datos que envía el PIC (`Temperatura,Iluminancia`) y los grafica en tiempo real con `matplotlib`. Guarda un registro histórico en `registro_incubadora.csv`.
+Lee por puerto serial (COM3 a 9600 baudios) los datos de **temperatura** que envía el PIC y los grafica en tiempo real con `matplotlib`. Guarda un registro histórico en `registro_incubadora.csv`.
 
 **Requisitos:**
 ```bash
@@ -101,25 +101,30 @@ python dashboard/monitor_incubadora.py
 ## 📂 Estructura del Repositorio
 
 ```
-ed2-incubadora-biotherm/
-├── README.md                 # Esta documentación
-├── LICENSE                   # Licencia MIT (educativa)
-├── .gitignore                # Archivos ignorados por Git
-├── CONTRIBUTING.md           # Guía de contribución
-├── firmware/
-│   └── G6_TPI_EDII.asm       # Código fuente en assembler (PIC16F887)
+BioTherm-IncubadoraBacteriologica-ED2/
 ├── dashboard/
 │   ├── monitor_incubadora.py # Dashboard Python en tiempo real
 │   └── registro_incubadora.csv # Ejemplo de registro (vacío)
-└── images/
-    └── diagrama_bloques_sep.png  # Diagrama de bloques del SEP
+├── firmware/
+│   └── G6_TPI_EDII.asm       # Código fuente en assembler (PIC16F887)
+├── images/
+│   ├── diagrama_bloques_sep.png  # Diagrama de bloques del SEP
+│   ├── incubadora_caja.jpg       # Incubadora con aislamiento y sensores
+│   ├── pcb_componentes.jpg       # Placa perforada con todos los componentes
+│   └── sistema_completo.jpg      # Sistema completo en funcionamiento
+├── informe/
+│   └── G6_TPI_EDII.pdf         # Informe completo del TPI
+├── .gitignore                # Archivos ignorados por Git
+├── CONTRIBUTING.md           # Guía de contribución
+├── LICENSE                   # Licencia MIT (educativa)
+└── README.md                 # Esta documentación
 ```
 
 ---
 
 ## 🛠️ Cómo Compilar el Firmware
 
-1. Instala **MPLAB X IDE** y el compilador/ensamblador **MPASM** de Microchip.
+1. Instala **MPLAB X IDE v5.35** con el compilador/ensamblador **MPASM** de Microchip (versiones posteriores a v5.40 eliminaron MPASM y lo reemplazan por pic-as, incompatible con esta sintaxis `.asm`).
 2. Crea un nuevo proyecto para `PIC16F887`.
 3. Agrega `firmware/G6_TPI_EDII.asm` al proyecto.
 4. Configura los bits de configuración (`__CONFIG`) ya incluidos en el archivo:
@@ -135,17 +140,20 @@ ed2-incubadora-biotherm/
 
 | Pin PIC | Función | Conectado a |
 |---------|---------|-------------|
-| AN0 / RA0 | Entrada analógica | Sensor LM35 |
-| AN1 / RA1 | Entrada analógica | LDR (divisor de tensión) |
-| RA2 | Salida digital | LED Verde |
-| RA3 | Salida digital | LED Rojo |
-| RA4 | Salida digital | Buzzer |
-| RE0 | Salida digital | Optoacoplador PC817 → TIP31 → Calefactor |
+| AN0 / RA0 | Entrada analógica | Sensor LM35 (temperatura) |
+| AN1 / RA1 | Entrada analógica | LDR (divisor de tensión, estado de tapa) |
+| RA2 | Salida digital | LED Verde (rango normal) |
+| RA3 | Salida digital | LED Rojo (alarma) |
+| RA4 | Salida digital | Transistor driver del buzzer piezoeléctrico |
+| RE0 | Salida digital | LED Amarillo + Optoacoplador PC817 → TIP31 → Calefactor (en paralelo, con resistencias independientes) |
 | RB0, RB1, RB2 | Entrada (pull-up) | Pulsadores °C / °F / Lux |
-| RC0–RC3 | Salida digital | Selección de dígito (displays) |
-| RD0–RD7 | Salida digital | Segmentos de los displays |
-| RC6 (TX) | EUSART TX | RX del CP2102 |
-| RC7 (RX) | EUSART RX | TX del CP2102 |
+| RC0–RC3 | Salida digital | 4 transistores NPN de multiplexado (selección de dígitos displays) |
+| RD0–RD7 | Salida digital | Segmentos de los 4 displays de 7 segmentos |
+| RC6 / TX | EUSART TX | RX del CP2102 (telemetría a PC) |
+| RC7 / RX | EUSART RX | TX del CP2102 |
+| OSC1 / OSC2 | Reloj | Cristal 4 MHz |
+| VDD / VSS | Alimentación | 5V / GND |
+| MCLR | Reset maestro | Pull-up a 5V |
 
 ---
 
@@ -153,6 +161,33 @@ ed2-incubadora-biotherm/
 
 - `informe/G6_TPI_EDII.pdf` — Informe completo del TPI con memoria descriptiva, diagramas de flujo, cálculos de diseño, esquemáticos y conclusiones.
 - `images/diagrama_bloques_sep.png` — Diagrama de bloques funcional del SEP (formato draw.io exportado a PNG).
+
+---
+
+## 📸 Galería del Proyecto
+
+### 🔧 Implementación en placa perforada (perfboard)
+Foto de la placa perforada (perfboard) cableada y soldada a mano, con todos los componentes conectados. Etapa escalada para mayor robustez del proyecto, migrando de protoboard a placa perforada soldada.
+
+<div align="center">
+<img src="images/pcb_componentes.jpg" alt="Placa perforada con componentes" width="500"/>
+</div>
+
+### 📦 Incubadora — Caja de poliestireno expandido (EPS) con aislamiento
+Vista de la incubadora: caja de poliestireno expandido (EPS) recubierta interiormente con aluminio, resistencia de potencia con disipador, sensor de temperatura LM35 y sensor de luz LDR.
+
+<div align="center">
+<img src="images/incubadora_caja.jpg" alt="Incubadora con sensores" width="500"/>
+</div>
+
+### 🖥️ Sistema completo en funcionamiento
+Protoboard montada sobre la incubadora con todas las conexiones funcionando, marcando **27.0 °C** en los displays. De fondo, la PC con el dashboard de Python graficando la temperatura en tiempo real.
+
+<div align="center">
+<img src="images/sistema_completo.jpg" alt="Sistema completo" width="500"/>
+</div>
+
+> 🎥 **Videos explicativos:** Los videos del sistema funcionando (fuera de rango y rango óptimo) se publicaron en la publicación de LinkedIn del proyecto.
 
 ---
 

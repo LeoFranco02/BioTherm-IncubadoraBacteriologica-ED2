@@ -1,0 +1,6 @@
+*.asm linguist-language=Assembly
+*.py linguist-language=Python
+*.pdf linguist-generated=false
+*.png linguist-generated=false
+*.jpg linguist-generated=false
+*.jpeg linguist-generated=false

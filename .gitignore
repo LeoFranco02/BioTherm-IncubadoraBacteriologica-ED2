@@ -49,3 +49,6 @@ registro_incubadora.csv
 ## Copias de seguridad
 *.pdf~
 *.asm~
+
+## Carpeta fuente de fotos y videos (no subir, ya están en images/ con nombres limpios)
+Fotos y videos incubadora/
